@@ -136,10 +136,10 @@ cfg_rt! {
                     metrics.0.key().name() == "task_first_poll_count"
                 }) {
                     match metric {
-                        (_, Some(metrics::Unit::Count), Some(s), DebugValue::Gauge(count))
+                        (_, Some(metrics::Unit::Count), Some(s), DebugValue::Counter(count))
                             if &s[..] == "The number of tasks polled for the first time." =>
                         {
-                            if count.into_inner() == 1.0 {
+                            if *count == 1 {
                                 done = true;
                                 break;
                             }

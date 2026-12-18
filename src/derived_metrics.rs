@@ -4,13 +4,17 @@ macro_rules! derived_metrics {
             stable {
                 $(
                     $(#[$($attributes:tt)*])*
-                    $vis:vis fn $name:ident($($args:tt)*) -> $ty:ty $body:block
+                    $vis:vis fn $name:ident($($args:tt)*) -> $ty:ty
+                        => $kind:ident { $($annotation:tt)* }
+                        $body:block
                 )*
             }
             unstable {
                 $(
                     $(#[$($unstable_attributes:tt)*])*
-                    $unstable_vis:vis fn $unstable_name:ident($($unstable_args:tt)*) -> $unstable_ty:ty $unstable_body:block
+                    $unstable_vis:vis fn $unstable_name:ident($($unstable_args:tt)*) -> $unstable_ty:ty
+                        => $unstable_kind:ident { $($unstable_annotation:tt)* }
+                        $unstable_body:block
                 )*
             }
         }
@@ -25,12 +29,19 @@ macro_rules! derived_metrics {
                 #[cfg(tokio_unstable)]
                 $unstable_vis fn $unstable_name($($unstable_args)*) -> $unstable_ty $unstable_body
             )*
-
-            #[cfg(all(test, feature = "metrics-rs-integration"))]
-            const DERIVED_METRICS: &[&str] = &[$(stringify!($name),)*];
-            #[cfg(all(test, tokio_unstable, feature = "metrics-rs-integration"))]
-            const UNSTABLE_DERIVED_METRICS: &[&str] = &[$(stringify!($unstable_name),)*];
         }
+
+        $crate::describe::describe_metrics!(
+            @derived [$metrics_name] [DERIVED_METRICS DERIVED_METRICS_RS visit_derived] {
+                stable {
+                    $($name: $ty => $kind { $($annotation)* }),*
+                }
+                unstable {
+                    $($unstable_name: $unstable_ty => $unstable_kind { $($unstable_annotation)* }),*
+                }
+            }
+        );
+        $crate::describe::metrics_api!($metrics_name);
     };
 }
 

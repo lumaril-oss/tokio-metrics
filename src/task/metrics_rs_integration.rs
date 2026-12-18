@@ -1,7 +1,7 @@
 use std::{fmt, time::Duration};
 
 use super::{TaskIntervals, TaskMetrics, TaskMonitor};
-use crate::metrics_rs::{metric_refs, DEFAULT_METRIC_SAMPLING_INTERVAL};
+use crate::metrics_rs::{MetricHandles, DEFAULT_METRIC_SAMPLING_INTERVAL};
 
 /// A builder for the [`TaskMetricsReporter`] that wraps the [`TaskMonitor`], periodically
 /// reporting [`TaskMetrics`] to any configured [metrics-rs] recorder.
@@ -151,7 +151,10 @@ impl TaskMetricsReporterBuilder {
         TaskMetricsReporter {
             interval: self.interval,
             intervals: monitor.intervals(),
-            emitter: TaskMetricRefs::capture(&mut self.metrics_transformer),
+            emitter: MetricHandles::capture(
+                TaskMetrics::metrics_rs(),
+                &mut self.metrics_transformer,
+            ),
         }
     }
 
@@ -165,7 +168,10 @@ impl TaskMetricsReporterBuilder {
     /// [`describe_counter`]: metrics::describe_counter
     /// [metrics-rs]: metrics
     pub fn describe(mut self) -> Self {
-        TaskMetricRefs::describe(&mut self.metrics_transformer);
+        MetricHandles::describe(
+            TaskMetrics::metrics().zip(TaskMetrics::metrics_rs()),
+            &mut self.metrics_transformer,
+        );
         self
     }
 
@@ -214,76 +220,7 @@ impl TaskMetricsReporterBuilder {
 pub struct TaskMetricsReporter {
     interval: Duration,
     intervals: TaskIntervals,
-    emitter: TaskMetricRefs,
-}
-
-metric_refs! {
-    [TaskMetricRefs] [elapsed] [TaskMetrics] [()] {
-        stable {
-            /// The number of tasks instrumented.
-            instrumented_count: Gauge<Count> [],
-            /// The number of tasks dropped.
-            dropped_count: Gauge<Count> [],
-            /// The number of tasks polled for the first time.
-            first_poll_count: Gauge<Count> [],
-            /// The total duration elapsed between the instant tasks are instrumented, and the instant they are first polled.
-            total_first_poll_delay: Counter<Microseconds> [],
-            /// The total number of times that tasks idled, waiting to be awoken.
-            total_idled_count: Gauge<Count> [],
-            /// The total duration that tasks idled.
-            total_idle_duration: Counter<Microseconds> [],
-            /// The maximum idle duration that a task took.
-            max_idle_duration: Counter<Microseconds> [],
-            /// The total number of times that tasks were awoken (and then, presumably, scheduled for execution).
-            total_scheduled_count: Gauge<Count> [],
-            /// The total duration that tasks spent waiting to be polled after awakening.
-            total_scheduled_duration: Counter<Microseconds> [],
-            /// The total number of times that tasks were polled.
-            total_poll_count: Gauge<Count> [],
-            /// The total duration elapsed during polls.
-            total_poll_duration: Counter<Microseconds> [],
-            /// The total number of times that polling tasks completed swiftly.
-            total_fast_poll_count: Gauge<Count> [],
-            /// The total duration of fast polls.
-            total_fast_poll_duration: Counter<Microseconds> [],
-            /// The total number of times that polling tasks completed slowly.
-            total_slow_poll_count: Gauge<Count> [],
-            /// The total duration of slow polls.
-            total_slow_poll_duration: Counter<Microseconds> [],
-            /// The total count of tasks with short scheduling delays.
-            total_short_delay_count: Gauge<Count> [],
-            /// The total count of tasks with long scheduling delays.
-            total_long_delay_count: Gauge<Count> [],
-            /// The total duration of tasks with short scheduling delays.
-            total_short_delay_duration: Counter<Microseconds> [],
-            /// The total number of times that a task had a long scheduling duration.
-            total_long_delay_duration: Counter<Microseconds> [],
-        }
-        stable_derived {
-            /// The mean duration elapsed between the instant tasks are instrumented, and the instant they are first polled.
-            mean_first_poll_delay: Counter<Microseconds> [],
-            /// The mean duration of idles.
-            mean_idle_duration: Counter<Microseconds> [],
-            /// The mean duration that tasks spent waiting to be executed after awakening.
-            mean_scheduled_duration: Counter<Microseconds> [],
-            /// The mean duration of polls.
-            mean_poll_duration: Counter<Microseconds> [],
-            /// The ratio between the number polls categorized as slow and fast.
-            slow_poll_ratio: Gauge<Percent> [],
-            /// The ratio of tasks exceeding [`long_delay_threshold`][TaskMonitor::long_delay_threshold].
-            long_delay_ratio: Gauge<Percent> [],
-            /// The mean duration of fast polls.
-            mean_fast_poll_duration: Counter<Microseconds> [],
-            /// The average time taken for a task with a short scheduling delay to be executed after being scheduled.
-            mean_short_delay_duration: Counter<Microseconds> [],
-            /// The mean duration of slow polls.
-            mean_slow_poll_duration: Counter<Microseconds> [],
-            /// The average scheduling delay for a task which takes a long time to start executing after being scheduled.
-            mean_long_delay_duration: Counter<Microseconds> [],
-        }
-        unstable {}
-        unstable_derived {}
-    }
+    emitter: MetricHandles,
 }
 
 impl fmt::Debug for TaskMetricsReporter {
@@ -302,7 +239,7 @@ impl TaskMetricsReporter {
             .intervals
             .next()
             .expect("TaskIntervals::next never returns None");
-        self.emitter.emit(metrics, ());
+        metrics.visit(&mut self.emitter.emitter());
     }
 
     /// Collect and publish metrics periodically to the configured [metrics_rs](metrics) reporter.

@@ -209,6 +209,8 @@ pub use runtime::{DurationHistogram, HistogramBucket, PollTimeHistogram};
 pub use runtime::metrics_rs_integration::{RuntimeMetricsReporter, RuntimeMetricsReporterBuilder};
 
 mod derived_metrics;
+mod describe;
+pub use describe::{MetricDescription, MetricKind, MetricValue, MetricVisitor};
 #[cfg(feature = "metrics-rs-integration")]
 mod metrics_rs;
 mod task;

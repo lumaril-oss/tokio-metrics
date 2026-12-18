@@ -1,4 +1,5 @@
 use crate::derived_metrics::derived_metrics;
+use crate::describe::describe_metrics;
 #[cfg(tokio_unstable)]
 use std::ops::Range;
 use std::time::{Duration, Instant};
@@ -69,7 +70,14 @@ macro_rules! define_runtime_metrics {
     stable {
         $(
             $(#[$($attributes:tt)*])*
-            $vis:vis $name:ident: $ty:ty
+            $vis:vis $name:ident: $ty:ty => $kind:ident { $($annotation:tt)* }
+        ),*
+        $(,)?
+    }
+    unreported {
+        $(
+            $(#[$($unreported_attributes:tt)*])*
+            $unreported_vis:vis $unreported_name:ident: $unreported_ty:ty
         ),*
         $(,)?
     }
@@ -77,6 +85,7 @@ macro_rules! define_runtime_metrics {
         $(
             $(#[$($unstable_attributes:tt)*])*
             $unstable_vis:vis $unstable_name:ident: $unstable_ty:ty
+                => $unstable_kind:ident { $($unstable_annotation:tt)* }
         ),*
         $(,)?
     }
@@ -92,12 +101,28 @@ macro_rules! define_runtime_metrics {
                 $vis $name: $ty,
             )*
             $(
+                $(#[$($unreported_attributes)*])*
+                #[cfg_attr(docsrs, doc(cfg(feature = "rt")))]
+                $unreported_vis $unreported_name: $unreported_ty,
+            )*
+            $(
                 $(#[$($unstable_attributes)*])*
                 #[cfg(tokio_unstable)]
                 #[cfg_attr(docsrs, doc(cfg(all(feature = "rt", tokio_unstable))))]
                 $unstable_vis $unstable_name: $unstable_ty,
             )*
         }
+
+        describe_metrics!(
+            @fields [RuntimeMetrics] [FIELD_METRICS FIELD_METRICS_RS visit_fields] {
+                stable {
+                    $($name: $ty => $kind { $($annotation)* }),*
+                }
+                unstable {
+                    $($unstable_name: $unstable_ty => $unstable_kind { $($unstable_annotation)* }),*
+                }
+            }
+        );
     };
 }
 
@@ -161,13 +186,13 @@ define_runtime_metrics! {
         ///     assert_eq!(next_interval().workers_count, handle.metrics().num_workers());
         /// }
         /// ```
-        pub workers_count: usize,
+        pub workers_count: usize => Level { help: "The number of worker threads used by the runtime" },
 
         /// The current number of alive tasks in the runtime.
         ///
         /// ##### Definition
         /// This metric is derived from [`tokio::runtime::RuntimeMetrics::num_alive_tasks`].
-        pub live_tasks_count: usize,
+        pub live_tasks_count: usize => Level { help: "The current number of alive tasks in the runtime." },
 
         /// The number of times worker threads parked.
         ///
@@ -207,7 +232,7 @@ define_runtime_metrics! {
         ///     }).await;
         /// }
         /// ```
-        pub total_park_count: u64,
+        pub total_park_count: u64 => Total { help: "The number of times worker threads parked" },
 
         /// The maximum number of times any worker thread parked.
         ///
@@ -218,7 +243,7 @@ define_runtime_metrics! {
         /// ##### See also
         /// - [`RuntimeMetrics::total_park_count`]
         /// - [`RuntimeMetrics::min_park_count`]
-        pub max_park_count: u64,
+        pub max_park_count: u64 => Max { help: "The number of times worker threads parked" },
 
         /// The minimum number of times any worker thread parked.
         ///
@@ -229,7 +254,7 @@ define_runtime_metrics! {
         /// ##### See also
         /// - [`RuntimeMetrics::total_park_count`]
         /// - [`RuntimeMetrics::max_park_count`]
-        pub min_park_count: u64,
+        pub min_park_count: u64 => Min { help: "The minimum number of times any worker thread parked" },
 
         /// The amount of time worker threads were busy.
         ///
@@ -347,7 +372,7 @@ define_runtime_metrics! {
         ///     while start.elapsed() <= duration {}
         /// }
         /// ```
-        pub total_busy_duration: Duration,
+        pub total_busy_duration: Duration => Total { help: "The amount of time worker threads were busy" },
 
         /// The maximum amount of time a worker thread was busy.
         ///
@@ -358,7 +383,7 @@ define_runtime_metrics! {
         /// ##### See also
         /// - [`RuntimeMetrics::total_busy_duration`]
         /// - [`RuntimeMetrics::min_busy_duration`]
-        pub max_busy_duration: Duration,
+        pub max_busy_duration: Duration => Max { help: "The maximum amount of time a worker thread was busy" },
 
         /// The minimum amount of time a worker thread was busy.
         ///
@@ -369,7 +394,7 @@ define_runtime_metrics! {
         /// ##### See also
         /// - [`RuntimeMetrics::total_busy_duration`]
         /// - [`RuntimeMetrics::max_busy_duration`]
-        pub min_busy_duration: Duration,
+        pub min_busy_duration: Duration => Min { help: "The minimum amount of time a worker thread was busy" },
 
         /// The number of tasks currently scheduled in the runtime's global queue.
         ///
@@ -419,8 +444,9 @@ define_runtime_metrics! {
         /// assert_eq!(interval.num_remote_schedules, 2);
         /// # }
         /// ```
-        pub global_queue_depth: usize,
-
+        pub global_queue_depth: usize => Level { help: "The number of tasks currently scheduled in the runtime's global queue" },
+    }
+    unreported {
         /// Total amount of time elapsed since observing runtime metrics.
         pub elapsed: Duration,
     }
@@ -443,7 +469,7 @@ define_runtime_metrics! {
         ///     println!("mean task poll duration is {:?}", interval.mean_poll_duration);
         /// }
         /// ```
-        pub mean_poll_duration: Duration,
+        pub mean_poll_duration: Duration => Mean { help: "The average duration of a single invocation of poll on a task" },
 
         /// The average duration of a single invocation of poll on a task on the
         /// worker with the lowest value.
@@ -464,7 +490,7 @@ define_runtime_metrics! {
         ///     println!("min mean task poll duration is {:?}", interval.mean_poll_duration_worker_min);
         /// }
         /// ```
-        pub mean_poll_duration_worker_min: Duration,
+        pub mean_poll_duration_worker_min: Duration => Min { help: "The average duration of a single invocation of poll on a task on the worker with the lowest value" },
 
         /// The average duration of a single invocation of poll on a task on the
         /// worker with the highest value.
@@ -485,7 +511,7 @@ define_runtime_metrics! {
         ///     println!("max mean task poll duration is {:?}", interval.mean_poll_duration_worker_max);
         /// }
         /// ```
-        pub mean_poll_duration_worker_max: Duration,
+        pub mean_poll_duration_worker_max: Duration => Max { help: "The average duration of a single invocation of poll on a task on the worker with the highest value" },
 
         /// A histogram of task polls since the previous probe grouped by poll
         /// times.
@@ -527,7 +553,7 @@ define_runtime_metrics! {
         ///     }
         /// });
         /// ```
-        pub poll_time_histogram: DurationHistogram,
+        pub poll_time_histogram: DurationHistogram => Distribution { help: "A histogram of task polls since the previous probe grouped by poll times" },
 
         /// A histogram of task scheduling latency.
         ///
@@ -569,7 +595,7 @@ define_runtime_metrics! {
         ///     }
         /// });
         /// ```
-        pub schedule_latency_histogram: DurationHistogram,
+        pub schedule_latency_histogram: DurationHistogram => Distribution { help: "A histogram of the time tasks spent waiting to be polled after being scheduled, since the previous probe" },
 
         /// The number of times worker threads unparked but performed no work before parking again.
         ///
@@ -619,7 +645,7 @@ define_runtime_metrics! {
         ///     assert!(next_interval().total_noop_count > 0);
         /// }
         /// ```
-        pub total_noop_count: u64,
+        pub total_noop_count: u64 => Total { help: "The number of times worker threads unparked but performed no work before parking again" },
 
         /// The maximum number of times any worker thread unparked but performed no work before parking
         /// again.
@@ -631,7 +657,7 @@ define_runtime_metrics! {
         /// ##### See also
         /// - [`RuntimeMetrics::total_noop_count`]
         /// - [`RuntimeMetrics::min_noop_count`]
-        pub max_noop_count: u64,
+        pub max_noop_count: u64 => Max { help: "The maximum number of times any worker thread unparked but performed no work before parking again" },
 
         /// The minimum number of times any worker thread unparked but performed no work before parking
         /// again.
@@ -643,7 +669,7 @@ define_runtime_metrics! {
         /// ##### See also
         /// - [`RuntimeMetrics::total_noop_count`]
         /// - [`RuntimeMetrics::max_noop_count`]
-        pub min_noop_count: u64,
+        pub min_noop_count: u64 => Min { help: "The minimum number of times any worker thread unparked but performed no work before parking again" },
 
         /// The number of tasks worker threads stole from another worker thread.
         ///
@@ -707,7 +733,7 @@ define_runtime_metrics! {
         ///     let _ = tokio::time::sleep(std::time::Duration::ZERO).await;
         /// }
         /// ```
-        pub total_steal_count: u64,
+        pub total_steal_count: u64 => Total { help: "The number of tasks worker threads stole from another worker thread" },
 
         /// The maximum number of tasks any worker thread stole from another worker thread.
         ///
@@ -718,7 +744,7 @@ define_runtime_metrics! {
         /// ##### See also
         /// - [`RuntimeMetrics::total_steal_count`]
         /// - [`RuntimeMetrics::min_steal_count`]
-        pub max_steal_count: u64,
+        pub max_steal_count: u64 => Max { help: "The maximum number of tasks any worker thread stole from another worker thread." },
 
         /// The minimum number of tasks any worker thread stole from another worker thread.
         ///
@@ -729,7 +755,7 @@ define_runtime_metrics! {
         /// ##### See also
         /// - [`RuntimeMetrics::total_steal_count`]
         /// - [`RuntimeMetrics::max_steal_count`]
-        pub min_steal_count: u64,
+        pub min_steal_count: u64 => Min { help: "The minimum number of tasks any worker thread stole from another worker thread" },
 
         /// The number of times worker threads stole tasks from another worker thread.
         ///
@@ -792,7 +818,7 @@ define_runtime_metrics! {
         ///     let _ = tokio::time::sleep(std::time::Duration::ZERO).await;
         /// }
         /// ```
-        pub total_steal_operations: u64,
+        pub total_steal_operations: u64 => Total { help: "The number of times worker threads stole tasks from another worker thread" },
 
         /// The maximum number of times any worker thread stole tasks from another worker thread.
         ///
@@ -803,7 +829,7 @@ define_runtime_metrics! {
         /// ##### See also
         /// - [`RuntimeMetrics::total_steal_operations`]
         /// - [`RuntimeMetrics::min_steal_operations`]
-        pub max_steal_operations: u64,
+        pub max_steal_operations: u64 => Max { help: "The maximum number of times any worker thread stole tasks from another worker thread" },
 
         /// The minimum number of times any worker thread stole tasks from another worker thread.
         ///
@@ -814,7 +840,7 @@ define_runtime_metrics! {
         /// ##### See also
         /// - [`RuntimeMetrics::total_steal_operations`]
         /// - [`RuntimeMetrics::max_steal_operations`]
-        pub min_steal_operations: u64,
+        pub min_steal_operations: u64 => Min { help: "The minimum number of times any worker thread stole tasks from another worker thread" },
 
         /// The number of tasks scheduled from **outside** of the runtime.
         ///
@@ -855,7 +881,7 @@ define_runtime_metrics! {
         ///     assert_eq!(interval.num_remote_schedules, 0);
         /// }
         /// ```
-        pub num_remote_schedules: u64,
+        pub num_remote_schedules: u64 => Total { help: "The number of tasks scheduled from **outside** of the runtime" },
 
         /// The number of tasks scheduled from worker threads.
         ///
@@ -948,7 +974,7 @@ define_runtime_metrics! {
         ///     let _ = tokio::time::sleep(std::time::Duration::ZERO).await;
         /// }
         /// ```
-        pub total_local_schedule_count: u64,
+        pub total_local_schedule_count: u64 => Total { help: "The number of tasks scheduled from worker threads" },
 
         /// The maximum number of tasks scheduled from any one worker thread.
         ///
@@ -959,7 +985,7 @@ define_runtime_metrics! {
         /// ##### See also
         /// - [`RuntimeMetrics::total_local_schedule_count`]
         /// - [`RuntimeMetrics::min_local_schedule_count`]
-        pub max_local_schedule_count: u64,
+        pub max_local_schedule_count: u64 => Max { help: "The maximum number of tasks scheduled from any one worker thread" },
 
         /// The minimum number of tasks scheduled from any one worker thread.
         ///
@@ -970,7 +996,7 @@ define_runtime_metrics! {
         /// ##### See also
         /// - [`RuntimeMetrics::total_local_schedule_count`]
         /// - [`RuntimeMetrics::max_local_schedule_count`]
-        pub min_local_schedule_count: u64,
+        pub min_local_schedule_count: u64 => Min { help: "The minimum number of tasks scheduled from any one worker thread" },
 
         /// The number of times worker threads saturated their local queues.
         ///
@@ -1019,7 +1045,7 @@ define_runtime_metrics! {
         ///     let _ = tokio::time::sleep(std::time::Duration::from_millis(1)).await;
         /// }
         /// ```
-        pub total_overflow_count: u64,
+        pub total_overflow_count: u64 => Total { help: "The number of times worker threads saturated their local queues" },
 
         /// The maximum number of times any one worker saturated its local queue.
         ///
@@ -1030,7 +1056,7 @@ define_runtime_metrics! {
         /// ##### See also
         /// - [`RuntimeMetrics::total_overflow_count`]
         /// - [`RuntimeMetrics::min_overflow_count`]
-        pub max_overflow_count: u64,
+        pub max_overflow_count: u64 => Max { help: "The maximum number of times any one worker saturated its local queue" },
 
         /// The minimum number of times any one worker saturated its local queue.
         ///
@@ -1041,7 +1067,7 @@ define_runtime_metrics! {
         /// ##### See also
         /// - [`RuntimeMetrics::total_overflow_count`]
         /// - [`RuntimeMetrics::max_overflow_count`]
-        pub min_overflow_count: u64,
+        pub min_overflow_count: u64 => Min { help: "The minimum number of times any one worker saturated its local queue" },
 
         /// The number of tasks that have been polled across all worker threads.
         ///
@@ -1086,7 +1112,7 @@ define_runtime_metrics! {
         ///     let _ = tokio::task::yield_now().await;
         /// }
         /// ```
-        pub total_polls_count: u64,
+        pub total_polls_count: u64 => Total { help: "The number of tasks that have been polled across all worker threads" },
 
         /// The maximum number of tasks that have been polled in any worker thread.
         ///
@@ -1097,7 +1123,7 @@ define_runtime_metrics! {
         /// ##### See also
         /// - [`RuntimeMetrics::total_polls_count`]
         /// - [`RuntimeMetrics::min_polls_count`]
-        pub max_polls_count: u64,
+        pub max_polls_count: u64 => Max { help: "The maximum number of tasks that have been polled in any worker thread" },
 
         /// The minimum number of tasks that have been polled in any worker thread.
         ///
@@ -1108,7 +1134,7 @@ define_runtime_metrics! {
         /// ##### See also
         /// - [`RuntimeMetrics::total_polls_count`]
         /// - [`RuntimeMetrics::max_polls_count`]
-        pub min_polls_count: u64,
+        pub min_polls_count: u64 => Min { help: "The minimum number of tasks that have been polled in any worker thread" },
 
         /// The total number of tasks currently scheduled in workers' local queues.
         ///
@@ -1197,7 +1223,7 @@ define_runtime_metrics! {
         ///     let _ = block_tx.send(());
         /// }
         /// ```
-        pub total_local_queue_depth: usize,
+        pub total_local_queue_depth: usize => Level { help: "The total number of tasks currently scheduled in workers' local queues" },
 
         /// The maximum number of tasks currently scheduled any worker's local queue.
         ///
@@ -1208,7 +1234,7 @@ define_runtime_metrics! {
         /// ##### See also
         /// - [`RuntimeMetrics::total_local_queue_depth`]
         /// - [`RuntimeMetrics::min_local_queue_depth`]
-        pub max_local_queue_depth: usize,
+        pub max_local_queue_depth: usize => Max { help: "The maximum number of tasks currently scheduled any worker's local queue" },
 
         /// The minimum number of tasks currently scheduled any worker's local queue.
         ///
@@ -1219,25 +1245,25 @@ define_runtime_metrics! {
         /// ##### See also
         /// - [`RuntimeMetrics::total_local_queue_depth`]
         /// - [`RuntimeMetrics::max_local_queue_depth`]
-        pub min_local_queue_depth: usize,
+        pub min_local_queue_depth: usize => Min { help: "The minimum number of tasks currently scheduled any worker's local queue" },
 
         /// The number of tasks currently waiting to be executed in the runtime's blocking threadpool.
         ///
         /// ##### Definition
         /// This metric is derived from [`tokio::runtime::RuntimeMetrics::blocking_queue_depth`].
-        pub blocking_queue_depth: usize,
+        pub blocking_queue_depth: usize => Level { help: "The number of tasks currently waiting to be executed in the runtime's blocking threadpool." },
 
         /// The number of additional threads spawned by the runtime.
         ///
         /// ##### Definition
         /// This metric is derived from [`tokio::runtime::RuntimeMetrics::num_blocking_threads`].
-        pub blocking_threads_count: usize,
+        pub blocking_threads_count: usize => Level { help: "The number of additional threads spawned by the runtime." },
 
         /// The number of idle threads, which have spawned by the runtime for `spawn_blocking` calls.
         ///
         /// ##### Definition
         /// This metric is derived from [`tokio::runtime::RuntimeMetrics::num_idle_blocking_threads`].
-        pub idle_blocking_threads_count: usize,
+        pub idle_blocking_threads_count: usize => Level { help: "The number of idle threads, which have spawned by the runtime for `spawn_blocking` calls." },
 
         /// Returns the number of times that tasks have been forced to yield back to the scheduler after exhausting their task budgets.
         ///
@@ -1247,13 +1273,13 @@ define_runtime_metrics! {
         ///
         /// ##### Definition
         /// This metric is derived from [`tokio::runtime::RuntimeMetrics::budget_forced_yield_count`].
-        pub budget_forced_yield_count: u64,
+        pub budget_forced_yield_count: u64 => Total { help: "Returns the number of times that tasks have been forced to yield back to the scheduler after exhausting their task budgets" },
 
         /// Returns the number of ready events processed by the runtime’s I/O driver.
         ///
         /// ##### Definition
         /// This metric is derived from [`tokio::runtime::RuntimeMetrics::io_driver_ready_count`].
-        pub io_driver_ready_count: u64,
+        pub io_driver_ready_count: u64 => Total { help: "Returns the number of ready events processed by the runtime’s I/O driver" },
     }
 }
 
@@ -1719,13 +1745,13 @@ derived_metrics!(
     [RuntimeMetrics] {
         stable {
             /// Returns the ratio of the [`RuntimeMetrics::total_busy_duration`] to the [`RuntimeMetrics::elapsed`].
-            pub fn busy_ratio(&self) -> f64 {
+            pub fn busy_ratio(&self) -> f64 => Ratio { help: "The ratio of the [`RuntimeMetrics::total_busy_duration`] to the [`RuntimeMetrics::elapsed`]." } {
                 self.total_busy_duration.as_nanos() as f64 / self.elapsed.as_nanos() as f64
             }
         }
         unstable {
             /// Returns the ratio of the [`RuntimeMetrics::total_polls_count`] to the [`RuntimeMetrics::total_noop_count`].
-            pub fn mean_polls_per_park(&self) -> f64 {
+            pub fn mean_polls_per_park(&self) -> f64 => Mean { help: "The ratio of the [`RuntimeMetrics::total_polls_count`] to the [`RuntimeMetrics::total_noop_count`]." } {
                 let total_park_count = self.total_park_count.saturating_sub(self.total_noop_count);
                 if total_park_count == 0 {
                     0.0
@@ -1736,6 +1762,7 @@ derived_metrics!(
         }
     }
 );
+
 
 #[cfg(all(test, tokio_unstable, feature = "metrique-integration"))]
 mod metrique_integration_tests {

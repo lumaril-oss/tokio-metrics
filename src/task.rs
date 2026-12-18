@@ -13,6 +13,7 @@ use tokio_stream::Stream;
 use tokio::time::{Duration, Instant};
 
 use crate::derived_metrics::derived_metrics;
+use crate::describe::describe_metrics;
 #[cfg(not(feature = "rt"))]
 use std::time::{Duration, Instant};
 
@@ -750,6 +751,37 @@ pin_project! {
     }
 }
 
+macro_rules! define_task_metrics {
+    (
+        $(#[$($struct_attributes:tt)*])*
+        pub struct TaskMetrics {
+            $(
+                $(#[$($attributes:tt)*])*
+                $vis:vis $name:ident: $ty:ty => $kind:ident { $($annotation:tt)* }
+            ),*
+            $(,)?
+        }
+    ) => {
+        $(#[$($struct_attributes)*])*
+        pub struct TaskMetrics {
+            $(
+                $(#[$($attributes)*])*
+                $vis $name: $ty,
+            )*
+        }
+
+        describe_metrics!(
+            @fields [TaskMetrics] [FIELD_METRICS FIELD_METRICS_RS visit_fields] {
+                stable {
+                    $($name: $ty => $kind { $($annotation)* }),*
+                }
+                unstable {}
+            }
+        );
+    };
+}
+
+define_task_metrics! {
 /// Key metrics of [instrumented][`TaskMonitor::instrument`] tasks.
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, Default)]
@@ -782,7 +814,7 @@ pub struct TaskMetrics {
     ///     assert_eq!(next_interval().instrumented_count, 0);
     /// }
     /// ```
-    pub instrumented_count: u64,
+    pub instrumented_count: u64 => Total { help: "The number of tasks instrumented." },
 
     /// The number of tasks dropped.
     ///
@@ -812,7 +844,7 @@ pub struct TaskMetrics {
     ///     assert_eq!(next_interval().dropped_count, 0);
     /// }
     /// ```
-    pub dropped_count: u64,
+    pub dropped_count: u64 => Total { help: "The number of tasks dropped." },
 
     /// The number of tasks polled for the first time.
     ///
@@ -852,7 +884,7 @@ pub struct TaskMetrics {
     ///
     /// }
     /// ```
-    pub first_poll_count: u64,
+    pub first_poll_count: u64 => Total { help: "The number of tasks polled for the first time." },
 
     /// The total duration elapsed between the instant tasks are instrumented, and the instant they
     /// are first polled.
@@ -977,7 +1009,7 @@ pub struct TaskMetrics {
     ///     assert_eq!(monitor.cumulative().total_first_poll_delay, Duration::ZERO);
     /// }
     /// ```
-    pub total_first_poll_delay: Duration,
+    pub total_first_poll_delay: Duration => Total { help: "The total duration elapsed between the instant tasks are instrumented, and the instant they are first polled." },
 
     /// The total number of times that tasks idled, waiting to be awoken.
     ///
@@ -1018,7 +1050,7 @@ pub struct TaskMetrics {
     ///     assert_eq!(monitor.cumulative().total_idled_count, 3);
     /// }
     /// ```
-    pub total_idled_count: u64,
+    pub total_idled_count: u64 => Total { help: "The total number of times that tasks idled, waiting to be awoken." },
 
     /// The total duration that tasks idled.
     ///
@@ -1057,7 +1089,7 @@ pub struct TaskMetrics {
     ///     assert_eq!(monitor.cumulative().total_idle_duration, one_sec + two_sec);
     /// }
     /// ```
-    pub total_idle_duration: Duration,
+    pub total_idle_duration: Duration => Total { help: "The total duration that tasks idled." },
 
     /// The maximum idle duration that a task took.
     ///
@@ -1099,7 +1131,7 @@ pub struct TaskMetrics {
     ///     assert_eq!(monitor.cumulative().max_idle_duration, two_sec);
     /// }
     /// ```
-    pub max_idle_duration: Duration,
+    pub max_idle_duration: Duration => Max { help: "The maximum idle duration that a task took." },
 
     /// The total number of times that tasks were awoken (and then, presumably, scheduled for
     /// execution).
@@ -1172,7 +1204,7 @@ pub struct TaskMetrics {
     /// }
     /// ```
     #[doc(alias = "total_delay_count")]
-    pub total_scheduled_count: u64,
+    pub total_scheduled_count: u64 => Total { help: "The total number of times that tasks were awoken (and then, presumably, scheduled for execution)." },
 
     /// The total duration that tasks spent waiting to be polled after awakening.
     ///
@@ -1213,7 +1245,7 @@ pub struct TaskMetrics {
     /// }
     /// ```
     #[doc(alias = "total_delay_duration")]
-    pub total_scheduled_duration: Duration,
+    pub total_scheduled_duration: Duration => Total { help: "The total duration that tasks spent waiting to be polled after awakening." },
 
     /// The total number of times that tasks were polled.
     ///
@@ -1280,7 +1312,7 @@ pub struct TaskMetrics {
     ///     assert_eq!(metrics_monitor.cumulative().total_poll_count, 6);
     /// }
     /// ```
-    pub total_poll_count: u64,
+    pub total_poll_count: u64 => Total { help: "The total number of times that tasks were polled." },
 
     /// The total duration elapsed during polls.
     ///
@@ -1313,7 +1345,7 @@ pub struct TaskMetrics {
     ///     assert_eq!(next_interval().total_poll_duration, Duration::from_secs(2));
     /// }
     /// ```
-    pub total_poll_duration: Duration,
+    pub total_poll_duration: Duration => Total { help: "The total duration elapsed during polls." },
 
     /// The total number of times that polling tasks completed swiftly.
     ///
@@ -1368,7 +1400,7 @@ pub struct TaskMetrics {
     ///     tokio::task::yield_now()
     /// }
     /// ```
-    pub total_fast_poll_count: u64,
+    pub total_fast_poll_count: u64 => Total { help: "The total number of times that polling tasks completed swiftly." },
 
     /// The total duration of fast polls.
     ///
@@ -1435,7 +1467,7 @@ pub struct TaskMetrics {
     ///     tokio::task::yield_now()
     /// }
     /// ```
-    pub total_fast_poll_duration: Duration,
+    pub total_fast_poll_duration: Duration => Total { help: "The total duration of fast polls." },
 
     /// The total number of times that polling tasks completed slowly.
     ///
@@ -1490,7 +1522,7 @@ pub struct TaskMetrics {
     ///     tokio::task::yield_now()
     /// }
     /// ```
-    pub total_slow_poll_count: u64,
+    pub total_slow_poll_count: u64 => Total { help: "The total number of times that polling tasks completed slowly." },
 
     /// The total duration of slow polls.
     ///
@@ -1560,7 +1592,7 @@ pub struct TaskMetrics {
     ///     tokio::task::yield_now()
     /// }
     /// ```
-    pub total_slow_poll_duration: Duration,
+    pub total_slow_poll_duration: Duration => Total { help: "The total duration of slow polls." },
 
     /// The total count of tasks with short scheduling delays.
     ///
@@ -1571,7 +1603,7 @@ pub struct TaskMetrics {
     /// ##### Derived metrics
     /// - **[`mean_short_delay_duration`][TaskMetrics::mean_short_delay_duration]**
     ///   The mean duration of short scheduling delays.
-    pub total_short_delay_count: u64,
+    pub total_short_delay_count: u64 => Total { help: "The total count of tasks with short scheduling delays." },
 
     /// The total duration of tasks with short scheduling delays.
     ///
@@ -1582,7 +1614,7 @@ pub struct TaskMetrics {
     /// ##### Derived metrics
     /// - **[`mean_short_delay_duration`][TaskMetrics::mean_short_delay_duration]**
     ///   The mean duration of short scheduling delays.
-    pub total_short_delay_duration: Duration,
+    pub total_short_delay_duration: Duration => Total { help: "The total duration of tasks with short scheduling delays." },
 
     /// The total count of tasks with long scheduling delays.
     ///
@@ -1593,7 +1625,7 @@ pub struct TaskMetrics {
     /// ##### Derived metrics
     /// - **[`mean_long_delay_duration`][TaskMetrics::mean_long_delay_duration]**
     ///   The mean duration of short scheduling delays.
-    pub total_long_delay_count: u64,
+    pub total_long_delay_count: u64 => Total { help: "The total count of tasks with long scheduling delays." },
 
     /// The total duration of tasks with long scheduling delays.
     ///
@@ -1604,8 +1636,8 @@ pub struct TaskMetrics {
     /// ##### Derived metrics
     /// - **[`mean_long_delay_duration`][TaskMetrics::mean_long_delay_duration]**
     ///   The mean duration of short scheduling delays.
-    pub total_long_delay_duration: Duration,
-}
+    pub total_long_delay_duration: Duration => Total { help: "The total number of times that a task had a long scheduling duration." },
+}}
 
 /// Tracks the metrics, shared across the various types.
 #[derive(Debug)]
@@ -2458,7 +2490,7 @@ derived_metrics!(
             ///     assert!(mean_first_poll_delay <= (task_b_total_time + task_c_total_time) / 2);
             /// }
             /// ```
-            pub fn mean_first_poll_delay(&self) -> Duration {
+            pub fn mean_first_poll_delay(&self) -> Duration => Mean { help: "The mean duration elapsed between the instant tasks are instrumented, and the instant they are first polled." } {
                 mean(self.total_first_poll_delay, self.first_poll_count)
             }
 
@@ -2489,7 +2521,7 @@ derived_metrics!(
             ///     assert!(monitor.cumulative().mean_idle_duration() >= one_sec);
             /// }
             /// ```
-            pub fn mean_idle_duration(&self) -> Duration {
+            pub fn mean_idle_duration(&self) -> Duration => Mean { help: "The mean duration of idles." } {
                 mean(self.total_idle_duration, self.total_idled_count)
             }
 
@@ -2540,7 +2572,7 @@ derived_metrics!(
             ///     assert!(mean_scheduled_duration <= Duration::from_millis(600), "{}", mean_scheduled_duration.as_secs_f64());
             /// }
             /// ```
-            pub fn mean_scheduled_duration(&self) -> Duration {
+            pub fn mean_scheduled_duration(&self) -> Duration => Mean { help: "The mean duration that tasks spent waiting to be executed after awakening." } {
                 mean(self.total_scheduled_duration, self.total_scheduled_count)
             }
 
@@ -2582,7 +2614,7 @@ derived_metrics!(
             ///     assert_eq!(next_interval().mean_poll_duration(), Duration::from_secs(2) / 3);
             /// }
             /// ```
-            pub fn mean_poll_duration(&self) -> Duration {
+            pub fn mean_poll_duration(&self) -> Duration => Mean { help: "The mean duration of polls." } {
                 mean(self.total_poll_duration, self.total_poll_count)
             }
 
@@ -2674,7 +2706,7 @@ derived_metrics!(
             ///     tokio::task::yield_now()
             /// }
             /// ```
-            pub fn slow_poll_ratio(&self) -> f64 {
+            pub fn slow_poll_ratio(&self) -> f64 => Ratio { help: "The ratio between the number polls categorized as slow and fast." } {
                 self.total_slow_poll_count as f64 / self.total_poll_count as f64
             }
 
@@ -2683,7 +2715,7 @@ derived_metrics!(
             /// ##### Definition
             /// This metric is derived from [`total_long_delay_count`][TaskMetrics::total_long_delay_count] ÷
             /// [`total_scheduled_count`][TaskMetrics::total_scheduled_count].
-            pub fn long_delay_ratio(&self) -> f64 {
+            pub fn long_delay_ratio(&self) -> f64 => Ratio { help: "The ratio of tasks exceeding [`long_delay_threshold`][TaskMonitor::long_delay_threshold]." } {
                 self.total_long_delay_count as f64 / self.total_scheduled_count as f64
             }
 
@@ -2757,7 +2789,7 @@ derived_metrics!(
             ///     tokio::task::yield_now()
             /// }
             /// ```
-            pub fn mean_fast_poll_duration(&self) -> Duration {
+            pub fn mean_fast_poll_duration(&self) -> Duration => Mean { help: "The mean duration of fast polls." } {
                 mean(self.total_fast_poll_duration, self.total_fast_poll_count)
             }
 
@@ -2848,7 +2880,7 @@ derived_metrics!(
             ///     tokio::task::yield_now()
             /// }
             /// ```
-            pub fn mean_slow_poll_duration(&self) -> Duration {
+            pub fn mean_slow_poll_duration(&self) -> Duration => Mean { help: "The mean duration of slow polls." } {
                 mean(self.total_slow_poll_duration, self.total_slow_poll_count)
             }
 
@@ -2859,7 +2891,7 @@ derived_metrics!(
             /// This metric is derived from
             /// [`total_short_delay_duration`][TaskMetrics::total_short_delay_duration] ÷
             /// [`total_short_delay_count`][TaskMetrics::total_short_delay_count].
-            pub fn mean_short_delay_duration(&self) -> Duration {
+            pub fn mean_short_delay_duration(&self) -> Duration => Mean { help: "The average time taken for a task with a short scheduling delay to be executed after being scheduled." } {
                 mean(
                     self.total_short_delay_duration,
                     self.total_short_delay_count,
@@ -2873,7 +2905,7 @@ derived_metrics!(
             /// This metric is derived from
             /// [`total_long_delay_duration`][TaskMetrics::total_long_delay_duration] ÷
             /// [`total_long_delay_count`][TaskMetrics::total_long_delay_count].
-            pub fn mean_long_delay_duration(&self) -> Duration {
+            pub fn mean_long_delay_duration(&self) -> Duration => Mean { help: "The average scheduling delay for a task which takes a long time to start executing after being scheduled." } {
                 mean(self.total_long_delay_duration, self.total_long_delay_count)
             }
         }
